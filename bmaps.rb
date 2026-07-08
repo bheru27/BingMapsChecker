@@ -32,10 +32,16 @@ $key_valid = false          # did any endpoint confirm the key is live?
 $accessible = 0             # services that returned real data
 $results = []               # [name, verdict_symbol]
 
+# Safely masks a key for display/logging, regardless of its length.
+def mask_key(key)
+    return "*" * key.length if key.length <= 10
+    "#{key[0, 6]}...#{key[-4, 4]}"
+end
+
 # Returns one of: :accessible, :key_valid_error, :denied, :error
 def check_json(name, cost, url)
     print "#{name}  (#{cost})".ljust(52)
-    result = HTTParty.get(url, follow_redirects: false)
+    result = HTTParty.get(url, no_follow: true)
     body = result.body.to_s
 
     auth =
@@ -71,7 +77,7 @@ end
 # Static map returns an image on success, JSON/text error on failure.
 def check_image(name, cost, url)
     print "#{name}  (#{cost})".ljust(52)
-    result = HTTParty.get(url, follow_redirects: false)
+    result = HTTParty.get(url, no_follow: true)
     ctype = (result.headers['content-type'] || '').to_s
 
     if result.code == 200 && ctype.start_with?('image')
@@ -89,7 +95,7 @@ rescue => e
 end
 
 def scan(apikey)
-    puts "Testing key: #{apikey[0,6]}...#{apikey[-4,4]}".colorize(:light_blue)
+    puts "Testing key: #{mask_key(apikey)}".colorize(:light_blue)
     puts
 
     r = []
@@ -136,17 +142,27 @@ def write_report(apikey)
     outfile = ARGV[1] && !ARGV[1].strip.empty? ? ARGV[1] : "bmaps_results.txt"
     File.open(outfile, "w") do |f|
         f.puts "Bing Maps API key scan - PoC links"
-        f.puts "Key (masked): #{apikey[0,6]}...#{apikey[-4,4]}"
+        f.puts "Key (masked): #{mask_key(apikey)}"
         f.puts "Key valid/live: #{$key_valid ? 'YES' : 'no'}"
         f.puts "Accessible services: #{$accessible}"
         f.puts "-" * 60
-        f.puts "# ACCESSIBLE (returned data - billable, working PoC links):"
-        $results.select { |_, v, _| v == :accessible }.each { |name, _, url| f.puts "[#{name}] #{url}" }
+        f.puts
+        f.puts "ACCESSIBLE (returned data - billable, working PoC links)"
+        f.puts
+        $results.select { |_, v, _| v == :accessible }.each do |name, _, url|
+            f.puts name
+            f.puts "  #{url}"
+            f.puts
+        end
         errs = $results.select { |_, v, _| v == :key_valid_error }
         unless errs.empty?
+            f.puts "KEY VALID but endpoint error (deprecated/params - link still authenticates)"
             f.puts
-            f.puts "# KEY VALID but endpoint error (deprecated/params - link still authenticates):"
-            errs.each { |name, _, url| f.puts "[#{name}] #{url}" }
+            errs.each do |name, _, url|
+                f.puts name
+                f.puts "  #{url}"
+                f.puts
+            end
         end
     end
     puts "Links written to #{outfile}".colorize(:light_green)
