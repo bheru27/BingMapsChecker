@@ -44,3 +44,6 @@ listing the working PoC links.
 
 For authorized testing only. Use exclusively against keys you own or are
 explicitly permitted to test.
+
+## Inspiration
+Quick vibecoded script inspired by https://github.com/z3n70/GapiChecker 
